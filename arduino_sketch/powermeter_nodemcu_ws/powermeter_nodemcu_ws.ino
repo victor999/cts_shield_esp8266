@@ -10,6 +10,7 @@
 #include <NodeMcuFile.h>
 #include <ESP8266mDNS.h>
 #include <ESP8266HTTPUpdateServer.h>
+#include <WiFiClientSecureBearSSL.h>   // HTTPS
 
 void sendData(double power_A, String hostname_A, String apiCode_A);
 void handleRoot();
@@ -196,10 +197,18 @@ void loop()
 
 void sendData(double power_A, String hostname_A, String apiCode_A)
 {
-  WiFiClient emoncmsClient;
+  BearSSL::WiFiClientSecure emoncmsClient;
+  emoncmsClient.setInsecure();     // шифрование есть, сертификат не проверяется
+  emoncmsClient.setTimeout(10000);
 
-  strcpy(hostnameBuff, hostname_A.c_str());
-  strcpy(apiCodeBuff, apiCode_A.c_str());
+  strncpy(hostnameBuff, hostname_A.c_str(), sizeof(hostnameBuff) - 1);
+  strncpy(apiCodeBuff, apiCode_A.c_str(), sizeof(apiCodeBuff) - 1);
+
+  // Экономия памяти: если сервер поддерживает MFLN, берём маленькие буферы
+  if (emoncmsClient.probeMaxFragmentLength(hostnameBuff, 443, 1024))
+  {
+    emoncmsClient.setBufferSizes(1024, 512);
+  }
 
   Serial.println(hostname_A);
   Serial.println(hostnameBuff);
@@ -207,7 +216,10 @@ void sendData(double power_A, String hostname_A, String apiCode_A)
   Serial.println(apiCode_A);
   Serial.println(apiCodeBuff);
 
-  if(emoncmsClient.connect(hostnameBuff, 80))
+  Serial.print("Free heap: ");
+  Serial.println(ESP.getFreeHeap());
+
+  if(emoncmsClient.connect(hostnameBuff, 443))
   {
     Serial.println("Connection OK");
 
@@ -217,10 +229,18 @@ void sendData(double power_A, String hostname_A, String apiCode_A)
 
     emoncmsClient.write((uint8*)g_sendBuffer, strlen(g_sendBuffer));
 
-    int len = emoncmsClient.read((uint8*)g_rcvBuffer, sizeof(g_rcvBuffer));
+    // Ждём ответ сервера (до 5 секунд)
+    unsigned long start = millis();
+    while (!emoncmsClient.available() && emoncmsClient.connected() && millis() - start < 5000)
+    {
+      delay(10);
+    }
+
+    int len = emoncmsClient.read((uint8*)g_rcvBuffer, sizeof(g_rcvBuffer) - 1);
 
     if(len > 0)
     {
+      g_rcvBuffer[len] = '\0';
       Serial.println("Received");
       Serial.println((char*)g_rcvBuffer);
     }
@@ -338,4 +358,3 @@ void sendPage()
 //  Serial.println(temp);
   httpServer.send ( 200, "text/html", temp );
 }
-
