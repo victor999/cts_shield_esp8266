@@ -25,7 +25,8 @@ const char* update_password = "admin";
 NodeMcuFile f;
 
 #define OLED_RESET 14
-Adafruit_SSD1306 display(OLED_RESET);
+//Adafruit_SSD1306 display(OLED_RESET);
+Adafruit_SSD1306 display(128, 64, &Wire, OLED_RESET);
 
 #define EMONCMS_PORT 80
 
@@ -68,7 +69,12 @@ void setup()
   digitalWrite(ledPin, LOW);
 
   // by default, we'll generate the high voltage from the 3.3v line internally! (neat!)
-  display.begin(SSD1306_SWITCHCAPVCC, 0x3C);  // initialize with the I2C addr 0x3C (for the 128x64)
+  //display.begin(SSD1306_SWITCHCAPVCC, 0x3C);  // initialize with the I2C addr 0x3C (for the 128x64)
+
+  if (!display.begin(SSD1306_SWITCHCAPVCC, 0x3C)) 
+  {
+    Serial.println("SSD1306 init failed");
+  }
 
   emon.current(0, 30);  // Current: input pin, calibration.
 
